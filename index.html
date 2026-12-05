@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Танковый Бой: Битва Титанов</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family: 'Arial Black', sans-serif; }
+  body { background:#1a1a1a; color:#fff; overflow:hidden; }
+  #game { width:100vw; height:100vh; position:relative; }
+  canvas { display:block; background: linear-gradient(#4a6b3a,#2d4420); }
+  .screen { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background: linear-gradient(135deg,#0a0a0a,#2a2a2a); padding:20px; overflow-y:auto; }
+  .hidden { display:none !important; }
+  h1 { font-size:58px; color:#ffcc00; text-shadow: 4px 4px 0 #000, 0 0 30px #ff6600; margin-bottom:20px; letter-spacing:4px; animation: glow 2s ease-in-out infinite; }
+  @keyframes glow { 0%,100%{text-shadow: 4px 4px 0 #000, 0 0 30px #ff6600;} 50%{text-shadow: 4px 4px 0 #000, 0 0 50px #ffaa00;} }
+  h2 { font-size:32px; color:#ffcc00; margin:15px 0; text-shadow:2px 2px 0 #000; }
+  input { padding:14px 24px; font-size:24px; border:4px solid #ffcc00; background:#111; color:#fff; border-radius:12px; text-align:center; width:320px; box-shadow: 0 0 20px rgba(255,204,0,0.3); }
+  button { padding:16px 44px; font-size:26px; background:linear-gradient(#ff6600,#cc3300); color:#fff; border:4px solid #ffcc00; border-radius:14px; cursor:pointer; margin:10px; font-weight:bold; text-shadow:2px 2px 0 #000; transition:all .2s; box-shadow: 0 5px 15px rgba(0,0,0,0.5); }
+  button:hover { transform:scale(1.08); background:linear-gradient(#ff8833,#ee4400); box-shadow: 0 8px 25px rgba(255,102,0,0.6); }
+  .tanks { display:grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap:14px; max-width:1200px; width:100%; margin:15px 0; }
+  .tank-card { background:linear-gradient(#3a3a3a,#1a1a1a); border:4px solid #555; border-radius:14px; padding:12px; cursor:pointer; text-align:center; transition:all .3s; position:relative; overflow:hidden; }
+  .tank-card::before { content:''; position:absolute; inset:0; background:linear-gradient(45deg,transparent 30%,rgba(255,255,255,0.1) 50%,transparent 70%); transform:translateX(-100%); transition:transform .6s; }
+  .tank-card:hover::before { transform:translateX(100%); }
+  .tank-card:hover { border-color:#ffcc00; transform:translateY(-5px); box-shadow:0 8px 20px rgba(255,204,0,.5); }
+  .tank-card.selected { border-color:#ff6600; background:linear-gradient(#553300,#331a00); box-shadow:0 0 30px #ff6600; }
+  .tank-card canvas { background:#222; border-radius:10px; margin-bottom:6px; border:2px solid #333; }
+  .tank-card .name { font-size:15px; color:#ffcc00; font-weight:bold; margin-top:4px; }
+  .tank-card .stats { font-size:13px; color:#ccc; margin-top:5px; line-height:1.4; }
+  .levels { display:grid; grid-template-columns: repeat(auto-fill, minmax(85px, 1fr)); gap:11px; max-width:900px; margin:15px 0; }
+  .level-btn { padding:16px; font-size:21px; background:linear-gradient(#444,#222); border:3px solid #666; border-radius:10px; color:#fff; cursor:pointer; transition:all .2s; }
+  .level-btn:hover { border-color:#ffcc00; transform:scale(1.05); }
+  .level-btn.boss { background:linear-gradient(#aa0000,#550000); border-color:#ff0000; animation: pulse 1.5s infinite; }
+  .level-btn.megaboss { background:linear-gradient(#6600aa,#330066); border-color:#aa00ff; animation: pulse 1.2s infinite; }
+  .level-btn.locked { opacity:.35; cursor:not-allowed; }
+  @keyframes pulse { 0%,100%{box-shadow:0 0 15px currentColor;} 50%{box-shadow:0 0 35px currentColor;} }
+  #hud { position:absolute; top:12px; left:12px; right:12px; display:flex; justify-content:space-between; pointer-events:none; z-index:10; }
+  .hud-box { background:rgba(0,0,0,.85); border:3px solid #ffcc00; padding:10px 18px; border-radius:10px; color:#fff; font-size:19px; box-shadow: 0 0 15px rgba(0,0,0,0.7); }
+  .hp-bar { width:220px; height:24px; background:#222; border:3px solid #ffcc00; border-radius:6px; overflow:hidden; margin-top:6px; }
+  .hp-fill { height:100%; background:linear-gradient(90deg,#00ff00,#88ff00); transition:width .3s; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }
+  #mega-charge { position:absolute; bottom:20px; right:20px; pointer-events:all; z-index:10; }
+  #mega-btn { width:90px; height:90px; border-radius:50%; background:radial-gradient(circle,#9900ff,#440088); border:4px solid #ffcc00; cursor:pointer; font-size:32px; color:#fff; font-weight:bold; box-shadow: 0 0 25px rgba(153,0,255,0.6); transition:all .3s; position:relative; overflow:hidden; }
+  #mega-btn:hover:not(:disabled) { transform:scale(1.1); box-shadow: 0 0 40px rgba(153,0,255,0.9); }
+  #mega-btn:disabled { opacity:.5; cursor:not-allowed; }
+  #mega-btn.ready { animation: megaPulse 1s infinite; }
+  @keyframes megaPulse { 0%,100%{box-shadow: 0 0 25px rgba(153,0,255,0.6);} 50%{box-shadow: 0 0 50px rgba(153,0,255,1);} }
+  #mega-timer { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:20px; background:rgba(0,0,0,0.7); border-radius:50%; }
+  #msg { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:70px; color:#ffcc00; text-shadow:5px 5px 0 #000, 0 0 40px #ff6600; pointer-events:none; z-index:20; opacity:0; transition:opacity .5s; }
+  #msg.show { opacity:1; }
+</style>
+</head>
+<body>
+<div id="game">
+
+<!-- Экран ввода ника -->
+<div id="screen-name" class="screen">
+  <h1>🎖 ТАНКОВЫЙ БОЙ 🎖</h1>
+  <h2>БИТВА ТИТАНОВ</h2>
+  <input id="nick" maxlength="15" placeholder="Ваш позывной" value="Командир">
+  <button onclick="goToTanks()">В БОЙ ▶</button>
+</div>
+
+<!-- Экран выбора танка -->
+<div id="screen-tanks" class="screen hidden">
+  <h1>ВЫБОР ТАНКА</h1>
+  <h2 id="player-label">Командир</h2>
+  <div class="tanks" id="tank-list"></div>
+  <button onclick="goToLevels()">К УРОВНЯМ ▶</button>
+</div>
+
+<!-- Экран выбора уровня -->
+<div id="screen-levels" class="screen hidden">
+  <h1>ВЫБОР УРОВНЯ</h1>
+  <div class="levels" id="level-list"></div>
+  <button onclick="showScreen('screen-tanks')">◀ К ТАНКАМ</button>
+</div>
+
+<!-- Игровой экран -->
+<div id="screen-play" class="screen hidden" style="padding:0;">
+  <canvas id="canvas"></canvas>
+  <div id="hud">
+    <div class="hud-box">
+      <div id="hud-name">Командир</div>
+      <div class="hp-bar"><div class="hp-fill" id="hp-fill" style="width:100%"></div></div>
+    </div>
+    <div class="hud-box" id="hud-level">Уровень: 1</div>
+    <div class="hud-box" id="hud-enemies">Врагов: 0</div>
+  </div>
+  <div id="mega-charge">
+    <button id="mega-btn" onclick="useMegaCharge()" disabled>💥</button>
+    <div id="mega-timer">60</div>
+  </div>
+  <div id="msg"></div>
+</div>
+
+</div>
+
+<script>
+// ===== ДАННЫЕ ТАНКОВ (улучшенные) =====
+const TANKS = [
+  { name:'Т-26', hp:60, dmg:10, speed:4.2, color:'#5a7a3a', size:28, barrel:22, turretSize:0.3 },
+  { name:'Т-34', hp:100, dmg:15, speed:4.8, color:'#4a6b3a', size:32, barrel:26, turretSize:0.32 },
+  { name:'Т-34-85', hp:120, dmg:20, speed:4.5, color:'#3a5a2a', size:34, barrel:30, turretSize:0.34 },
+  { name:'КВ-1', hp:180, dmg:18, speed:2.8, color:'#556b2f', size:38, barrel:28, turretSize:0.35 },
+  { name:'КВ-2', hp:200, dmg:35, speed:2.5, color:'#4a5a2a', size:40, barrel:32, turretSize:0.38 },
+  { name:'КВ-3', hp:240, dmg:25, speed:2.6, color:'#3a4a2a', size:42, barrel:34, turretSize:0.36 },
+  { name:'КВ-4', hp:280, dmg:30, speed:2.4, color:'#2a3a1a', size:44, barrel:36, turretSize:0.37 },
+  { name:'КВ-5', hp:350, dmg:35, speed:2.2, color:'#1a2a0a', size:48, barrel:38, turretSize:0.4 },
+  { name:'КВ-6', hp:300, dmg:40, speed:2.5, color:'#334422', size:46, barrel:40, turretSize:0.39 },
+  { name:'КВ-44', hp:400, dmg:45, speed:2.3, color:'#223311', size:50, barrel:42, turretSize:0.42 },
+  { name:'Дориан', hp:500, dmg:55, speed:2.8, color:'#884422', size:52, barrel:44, turretSize:0.44 },
+  { name:'Сов. Левиафан', hp:700, dmg:70, speed:2.0, color:'#553322', size:60, barrel:50, turretSize:0.48 },
+  { name:'Царь-Танк', hp:900, dmg:85, speed:1.8, color:'#aa8833', size:66, barrel:55, turretSize:0.52 },
+  { name:'Т-44 Мега Босс', hp:1200, dmg:110, speed:3.2, color:'#ff4400', size:70, barrel:60, turretSize:0.55 }
+];
+
+// ===== ДАННЫЕ НЕМЕЦКИХ ВРАГОВ =====
+const ENEMY_TYPES = [
+  { name:'Pz.I', hp:30, dmg:8, speed:1.8, color:'#555555', size:24, barrel:18, fireRate:120, turretSize:0.28 },
+  { name:'Pz.II', hp:50, dmg:12, speed:2.0, color:'#666666', size:28, barrel:22, fireRate:100, turretSize:0.3 },
+  { name:'Pz.III', hp:80, dmg:18, speed:1.6, color:'#4a4a4a', size:32, barrel:26, fireRate:90, turretSize:0.32 },
+  { name:'Pz.IV', hp:140, dmg:25, speed:1.3, color:'#3a3a3a', size:38, barrel:30, fireRate:80, turretSize:0.35 },
+  { name:'Тигр', hp:200, dmg:35, speed:1.2, color:'#2a2a2a', size:42, barrel:34, fireRate:75, turretSize:0.38 },
+  { name:'Пантера', hp:180, dmg:40, speed:1.5, color:'#444444', size:40, barrel:36, fireRate:70, turretSize:0.36 },
+  { name:'Фердинанд', hp:250, dmg:50, speed:1.0, color:'#333333', size:44, barrel:40, fireRate:110, turretSize:0.34 },
+  { name:'Ягдтигр', hp:280, dmg:55, speed:0.9, color:'#222222', size:46, barrel:42, fireRate:120, turretSize:0.33 },
+  { name:'Маус', hp:400, dmg:65, speed:0.7, color:'#1a1a1a', size:52, barrel:48, fireRate:95, turretSize:0.45 },
+  { name:'Эмиль', hp:320, dmg:60, speed:1.1, color:'#3d3d3d', size:48, barrel:44, fireRate:85, turretSize:0.42 },
+  { name:'E-100', hp:450, dmg:75, speed:0.8, color:'#2d2d2d', size:54, barrel:50, fireRate:90, turretSize:0.46 },
+  { name:'Командирский', hp:500, dmg:80, speed:1.4, color:'#4d4d4d', size:50, barrel:46, fireRate:70, turretSize:0.44 }
+];
+
+// ===== СОСТОЯНИЕ =====
+let state = {
+  nick:'Командир',
+  selectedTank:1,
+  unlockedLevel:1,
+  currentLevel:1,
+  player:null,
+  enemies:[],
+  bullets:[],
+  explosions:[],
+  keys:{},
+  running:false,
+  megaCharge:0,
+  megaReady:true,
+  megaTimer:0
+};
+
+// ===== НАВИГАЦИЯ =====
+function showScreen(id){
+  ['screen-name','screen-tanks','screen-levels','screen-play'].forEach(s=>{
+    document.getElementById(s).classList.add('hidden');
+  });
+  document.getElementById(id).classList.remove('hidden');
+}
+
+function goToTanks(){
+  const nick = document.getElementById('nick').value.trim() || 'Командир';
+  state.nick = nick;
+  document.getElementById('player-label').textContent = 'Командир: ' + nick;
+  buildTankList();
+  showScreen('screen-tanks');
+}
+
+function goToLevels(){
+  buildLevelList();
+  showScreen('screen-levels');
+}
+
+// ===== УЛУЧШЕННОЕ РИСОВАНИЕ ТАНКА =====
+function drawTank(ctx, x, y, tank, angle=0, scale=1, isEnemy=false, trackOffset=0){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(angle);
+  const s = tank.size * scale;
+  
+  // Тень
+  ctx.fillStyle = 'rgba(0,0,0,0.5)';
+  ctx.beginPath();
+  ctx.ellipse(4, 6, s*0.75, s*0.55, 0, 0, Math.PI*2);
+  ctx.fill();
+  
+  // Гусеницы с анимацией
+  ctx.fillStyle = '#1a1a1a';
+  ctx.fillRect(-s*0.75, -s*0.6, s*1.5, s*0.25);
+  ctx.fillRect(-s*0.75, s*0.35, s*1.5, s*0.25);
+  
+  // Детали гусениц (анимированные)
+  ctx.fillStyle = '#333';
+  const trackSegments = 8;
+  for(let i=0;i<trackSegments;i++){
+    const offset = (trackOffset + i * s*0.19) % (s*1.5);
+    const xPos = -s*0.75 + offset;
+    if(xPos > -s*0.75 && xPos < s*0.75){
+      ctx.fillRect(xPos, -s*0.58, s*0.12, s*0.21);
+      ctx.fillRect(xPos, s*0.37, s*0.12, s*0.21);
+    }
+  }
+  
+  // Катки гусениц
+  ctx.fillStyle = '#2a2a2a';
+  for(let i=0;i<5;i++){
+    const xPos = -s*0.6 + i*s*0.3;
+    ctx.beginPath();
+    ctx.arc(xPos, -s*0.47, s*0.08, 0, Math.PI*2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(xPos, s*0.47, s*0.08, 0, Math.PI*2);
+    ctx.fill();
+  }
+  
+  // Корпус с градиентом
+  const bodyGrad = ctx.createLinearGradient(-s*0.6, 0, s*0.6, 0);
+  bodyGrad.addColorStop(0, tank.color);
+  bodyGrad.addColorStop(0.5, lightenColor(tank.color, 20));
+  bodyGrad.addColorStop(1, tank.color);
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = '#000';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(-s*0.6, -s*0.45, s*1.2, s*0.9, s*0.12);
+  ctx.fill();
+  ctx.stroke();
+  
+  // Бронелисты
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(-s*0.5, -s*0.35, s*0.15, s*0.2);
+  ctx.fillRect(s*0.35, -s*0.35, s*0.15, s*0.2);
+  ctx.fillRect(-s*0.5, s*0.15, s*0.15, s*0.2);
+  ctx.fillRect(s*0.35, s*0.15, s*0.15, s*0.2);
+  
+  // Блики на корпусе
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+  ctx.fillRect(-s*0.55, -s*0.4, s*1.1, s*0.15);
+  
+  // Башня с градиентом
+  const turretGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, s*tank.turretSize);
+  turretGrad.addColorStop(0, lightenColor(tank.color, 30));
+  turretGrad.addColorStop(1, tank.color);
+  ctx.fillStyle = turretGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, s*tank.turretSize, 0, Math.PI*2);
+  ctx.fill();
+  ctx.stroke();
+  
+  // Детали башни
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath();
+  ctx.arc(s*0.1, s*0.1, s*0.1, 0, Math.PI*2);
+  ctx.fill();
+  
+  // Люк
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.arc(-s*0.05, -s*0.05, s*0.1, 0, Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  
+  // Антенна
+  ctx.strokeStyle = '#444';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(s*0.15, -s*0.2);
+  ctx.lineTo(s*0.15, -s*0.4);
+  ctx.stroke();
+  
+  // Ствол с градиентом
+  const barrelGrad = ctx.createLinearGradient(0, -s*0.1, 0, s*0.1);
+  barrelGrad.addColorStop(0, '#555');
+  barrelGrad.addColorStop(0.5, '#333');
+  barrelGrad.addColorStop(1, '#555');
+  ctx.fillStyle = barrelGrad;
+  ctx.fillRect(0, -s*0.1, tank.barrel*scale, s*0.2);
+  ctx.strokeRect(0, -s*0.1, tank.barrel*scale, s*0.2);
+  
+  // Дуло
+  ctx.fillStyle = '#0a0a0a';
+  ctx.beginPath();
+  ctx.arc(tank.barrel*scale, 0, s*0.12, 0, Math.PI*2);
+  ctx.fill();
+  ctx.stroke();
+  
+  // Символика
+  if(!isEnemy){
+    // Советская звезда
+    ctx.fillStyle = '#ffcc00';
+    ctx.font = `bold ${s*0.3}px Arial`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('★', -s*0.2, -s*0.2);
+  } else {
+    // Немецкий крест
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-s*0.15, 0);
+    ctx.lineTo(s*0.15, 0);
+    ctx.moveTo(0, -s*0.15);
+    ctx.lineTo(0, s*0.15);
+    ctx.stroke();
+    ctx.strokeStyle = '#000';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  
+  ctx.restore();
+}
+
+function lightenColor(color, percent){
+  const num = parseInt(color.replace('#',''), 16);
+  const amt = Math.round(2.55 * percent);
+  const R = (num >> 16) + amt;
+  const G = (num >> 8 & 0x00FF) + amt;
+  const B = (num & 0x0000FF) + amt;
+  return '#' + (0x1000000 + (R<255?R<1?0:R:255)*0x10000 +
+    (G<255?G<1?0:G:255)*0x100 + (B<255?B<1?0:B:255))
+    .toString(16).slice(1);
+}
+
+// Полифил roundRect
+if(!CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r){
+    this.beginPath();
+    this.moveTo(x+r,y);
+    this.arcTo(x+w,y,x+w,y+h,r);
+    this.arcTo(x+w,y+h,x,y+h,r);
+    this.arcTo(x,y+h,x,y,r);
+    this.arcTo(x,y,x+w,y,r);
+    this.closePath();
+    return this;
+  };
+}
+
+// ===== СПИСОК ТАНКОВ =====
+function buildTankList(){
+  const list = document.getElementById('tank-list');
+  list.innerHTML = '';
+  TANKS.forEach((t,i)=>{
+    const card = document.createElement('div');
+    card.className = 'tank-card' + (i===state.selectedTank?' selected':'');
+    const cv = document.createElement('canvas');
+    cv.width = 130; cv.height = 100;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#222';
+    c.fillRect(0,0,130,100);
+    drawTank(c, 65, 50, t, 0, 1, false, 0);
+    card.appendChild(cv);
+    const n = document.createElement('div');
+    n.className = 'name';
+    n.textContent = t.name;
+    card.appendChild(n);
+    const st = document.createElement('div');
+    st.className = 'stats';
+    st.innerHTML = `❤${t.hp} ⚔${t.dmg}<br>🏃${t.speed.toFixed(1)}`;
+    card.appendChild(st);
+    card.onclick = ()=>{
+      state.selectedTank = i;
+      document.querySelectorAll('.tank-card').forEach(e=>e.classList.remove('selected'));
+      card.classList.add('selected');
+    };
+    list.appendChild(card);
+  });
+}
+
+// ===== СПИСОК УРОВНЕЙ =====
+function buildLevelList(){
+  const list = document.getElementById('level-list');
+  list.innerHTML = '';
+  const maxLvl = 60;
+  for(let i=1;i<=maxLvl;i++){
+    const b = document.createElement('button');
+    b.className = 'level-btn';
+    const isBoss = i%10===0;
+    const isMegaBoss = i%20===0;
+    if(isMegaBoss) b.classList.add('megaboss');
+    else if(isBoss) b.classList.add('boss');
+    if(i>state.unlockedLevel) b.classList.add('locked');
+    b.textContent = isMegaBoss ? `💀${i}` : isBoss ? `☠${i}` : i;
+    b.onclick = ()=>{
+      if(i<=state.unlockedLevel) startLevel(i);
+    };
+    list.appendChild(b);
+  }
+}
+
+// ===== ЗАПУСК УРОВНЯ =====
+function startLevel(lvl){
+  state.currentLevel = lvl;
+  showScreen('screen-play');
+  const canvas = document.getElementById('canvas');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  
+  const tank = TANKS[state.selectedTank];
+  state.player = {
+    x: canvas.width/2,
+    y: canvas.height - 120,
+    tank: tank,
+    hp: tank.hp,
+    maxHp: tank.hp,
+    angle: -Math.PI/2,
+    cooldown: 0,
+    alive: true,
+    moving: false,
+    trackOffset: 0
+  };
+  
+  state.enemies = [];
+  state.bullets = [];
+  state.explosions = [];
+  
+  // Сброс мега-заряда
+  state.megaCharge = 0;
+  state.megaReady = true;
+  state.megaTimer = 0;
+  updateMegaUI();
+  
+  const isMegaBoss = lvl%20===0;
+  const isBoss = lvl%10===0;
+  
+  if(isMegaBoss){
+    // Мега-босс
+    const bossType = {...ENEMY_TYPES[11]};
+    bossType.hp *= 5;
+    bossType.dmg *= 3;
+    bossType.size *= 2.2;
+    bossType.barrel *= 2.2;
+    bossType.turretSize *= 1.5;
+    bossType.name = 'МЕГА-БОСС Ур.'+lvl;
+    state.enemies.push({
+      x: canvas.width/2,
+      y: 180,
+      type: bossType,
+      hp: bossType.hp,
+      maxHp: bossType.hp,
+      angle: Math.PI/2,
+      cooldown: 0,
+      moveTimer: 0,
+      moveDir: 1,
+      isBoss: true,
+      isMegaBoss: true,
+      trackOffset: 0
+    });
+  } else if(isBoss){
+    // Обычный босс
+    const bossType = {...ENEMY_TYPES[11]};
+    bossType.hp *= 3;
+    bossType.dmg *= 2;
+    bossType.size *= 1.8;
+    bossType.barrel *= 1.8;
+    bossType.turretSize *= 1.3;
+    bossType.name = 'БОСС Ур.'+lvl;
+    state.enemies.push({
+      x: canvas.width/2,
+      y: 160,
+      type: bossType,
+      hp: bossType.hp,
+      maxHp: bossType.hp,
+      angle: Math.PI/2,
+      cooldown: 0,
+      moveTimer: 0,
+      moveDir: 1,
+      isBoss: true,
+      trackOffset: 0
+    });
+  } else {
+    const count = 4 + Math.floor(lvl/2);
+    for(let i=0;i<count;i++){
+      const typeIdx = Math.min(ENEMY_TYPES.length-1, Math.floor((lvl-1)/3));
+      const type = {...ENEMY_TYPES[Math.floor(Math.random()*(typeIdx+1))]};
+      const scale = 1 + (lvl-1)*0.08;
+      type.hp = Math.round(type.hp * scale);
+      type.dmg = Math.round(type.dmg * scale);
+      state.enemies.push({
+        x: 80 + Math.random()*(canvas.width-160),
+        y: 80 + Math.random()*(canvas.height/2 - 100),
+        type: type,
+        hp: type.hp,
+        maxHp: type.hp,
+        angle: Math.PI/2,
+        cooldown: Math.random()*60,
+        moveTimer: 0,
+        moveDir: Math.random()<0.5?-1:1,
+        isBoss: false,
+        trackOffset: 0
+      });
+    }
+  }
+  
+  document.getElementById('hud-name').textContent = state.nick;
+  document.getElementById('hud-level').textContent = 'Уровень: ' + lvl + (isMegaBoss?' 💀МЕГА-БОСС':isBoss?' ☠БОСС':'');
+  updateHUD();
+  
+  state.running = true;
+  requestAnimationFrame(loop);
+}
+
+function updateHUD(){
+  const p = state.player;
+  document.getElementById('hp-fill').style.width = Math.max(0, p.hp/p.maxHp*100) + '%';
+  document.getElementById('hud-enemies').textContent = 'Врагов: ' + state.enemies.length;
+}
+
+function updateMegaUI(){
+  const btn = document.getElementById('mega-btn');
+  const timer = document.getElementById('mega-timer');
+  if(state.megaReady){
+    btn.disabled = false;
+    btn.classList.add('ready');
+    timer.style.display = 'none';
+  } else {
+    btn.disabled = true;
+    btn.classList.remove('ready');
+    timer.style.display = 'flex';
+    timer.textContent = Math.ceil(state.megaTimer);
+  }
+}
+
+function useMegaCharge(){
+  if(!state.megaReady || !state.player.alive) return;
+  
+  // Мега-выстрел
+  const p = state.player;
+  const angle = p.angle;
+  state.bullets.push({
+    x: p.x + Math.cos(angle)*p.tank.barrel,
+    y: p.y + Math.sin(angle)*p.tank.barrel,
+    vx: Math.cos(angle)*14,
+    vy: Math.sin(angle)*14,
+    dmg: p.tank.dmg * 10,
+    friendly: true,
+    life: 150,
+    isMega: true,
+    size: 12
+  });
+  
+  state.megaReady = false;
+  state.megaTimer = 60;
+  updateMegaUI();
+  
+  // Эффект заряда
+  spawnExplosion(p.x, p.y, 'mega');
+}
+
+// ===== ВВОД =====
+window.addEventListener('keydown', e=>{ state.keys[e.key]=true; });
+window.addEventListener('keyup', e=>{ state.keys[e.key]=false; });
+
+document.getElementById('canvas').addEventListener('click', e=>{
+  if(!state.running) return;
+  const canvas = document.getElementById('canvas');
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  playerShoot(mx, my);
+});
+
+function playerShoot(tx, ty){
+  const p = state.player;
+  if(!p.alive || p.cooldown>0) return;
+  const angle = Math.atan2(ty-p.y, tx-p.x);
+  p.angle = angle;
+  state.bullets.push({
+    x: p.x + Math.cos(angle)*p.tank.barrel,
+    y: p.y + Math.sin(angle)*p.tank.barrel,
+    vx: Math.cos(angle)*12,
+    vy: Math.sin(angle)*12,
+    dmg: p.tank.dmg,
+    friendly: true,
+    life: 120,
+    size: 5
+  });
+  p.cooldown = 18;
+}
+
+// ===== ИГРОВОЙ ЦИКЛ =====
+function loop(){
+  if(!state.running) return;
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+
+function update(){
+  const canvas = document.getElementById('canvas');
+  const p = state.player;
+  
+  // Обновление мега-заряда
+  if(!state.megaReady){
+    state.megaTimer -= 1/60;
+    if(state.megaTimer <= 0){
+      state.megaReady = true;
+      state.megaTimer = 0;
+    }
+    updateMegaUI();
+  }
+  
+  if(p.alive){
+    // Движение игрока
+    const sp = p.tank.speed;
+    let moving = false;
+    if(state.keys['ArrowUp']||state.keys['w']||state.keys['ц']) { p.y -= sp; moving = true; }
+    if(state.keys['ArrowDown']||state.keys['s']||state.keys['ы']) { p.y += sp; moving = true; }
+    if(state.keys['ArrowLeft']||state.keys['a']||state.keys['ф']) { p.x -= sp; moving = true; }
+    if(state.keys['ArrowRight']||state.keys['d']||state.keys['в']) { p.x += sp; moving = true; }
+    
+    p.moving = moving;
+    if(moving) p.trackOffset += sp * 0.5;
+    
+    p.x = Math.max(50, Math.min(canvas.width-50, p.x));
+    p.y = Math.max(50, Math.min(canvas.height-50, p.y));
+    if(p.cooldown>0) p.cooldown--;
+  }
+  
+  // Враги
+  state.enemies.forEach(en=>{
+    en.moveTimer++;
+    if(en.isBoss){
+      en.x += Math.sin(en.moveTimer*0.02) * 2.5;
+      if(en.moveTimer%180<90) en.x += en.moveDir*2;
+      else en.x -= en.moveDir*2;
+      en.x = Math.max(100, Math.min(canvas.width-100, en.x));
+      en.trackOffset += 2;
+    } else {
+      en.x += Math.sin(en.moveTimer*0.03 + en.x) * 1;
+      en.y += Math.cos(en.moveTimer*0.02 + en.y) * 0.5;
+      en.x = Math.max(60, Math.min(canvas.width-60, en.x));
+      en.y = Math.max(60, Math.min(canvas.height/2, en.y));
+      en.trackOffset += 1;
+    }
+    
+    if(p.alive){
+      en.angle = Math.atan2(p.y-en.y, p.x-en.x);
+    }
+    
+    en.cooldown--;
+    if(en.cooldown<=0 && p.alive){
+      const dist = Math.hypot(p.x-en.x, p.y-en.y);
+      if(dist < 900){
+        const angle = en.angle;
+        state.bullets.push({
+          x: en.x + Math.cos(angle)*en.type.barrel,
+          y: en.y + Math.sin(angle)*en.type.barrel,
+          vx: Math.cos(angle)*7,
+          vy: Math.sin(angle)*7,
+          dmg: en.type.dmg,
+          friendly: false,
+          life: 150,
+          size: 5
+        });
+        en.cooldown = en.type.fireRate + Math.random()*30;
+      }
+    }
+  });
+  
+  // Пули
+  state.bullets = state.bullets.filter(b=>{
+    b.x += b.vx;
+    b.y += b.vy;
+    b.life--;
+    if(b.life<=0) return false;
+    if(b.x<0||b.x>canvas.width||b.y<0||b.y>canvas.height) return false;
+    
+    if(b.friendly){
+      for(let i=0;i<state.enemies.length;i++){
+        const en = state.enemies[i];
+        const d = Math.hypot(b.x-en.x, b.y-en.y);
+        if(d < en.type.size*0.6){
+          en.hp -= b.dmg;
+          spawnExplosion(b.x, b.y, b.isMega ? 'megaHit' : 'hit');
+          if(en.hp<=0){
+            spawnExplosion(en.x, en.y, en.isMegaBoss ? 'megaBoom' : 'boom');
+            state.enemies.splice(i,1);
+            updateHUD();
+            if(state.enemies.length===0) winLevel();
+          }
+          return false;
+        }
+      }
+    } else {
+      if(p.alive){
+        const d = Math.hypot(b.x-p.x, b.y-p.y);
+        if(d < p.tank.size*0.6){
+          p.hp -= b.dmg;
+          spawnExplosion(b.x, b.y, 'hit');
+          updateHUD();
+          if(p.hp<=0){
+            p.alive = false;
+            spawnExplosion(p.x, p.y, 'boom');
+            setTimeout(loseLevel, 1500);
+          }
+          return false;
+        }
+      }
+    }
+    return true;
+  });
+  
+  // Взрывы
+  state.explosions = state.explosions.filter(e=>{
+    e.t++;
+    return e.t < e.maxT;
+  });
+}
+
+function spawnExplosion(x,y,type){
+  if(type==='hit'){
+    state.explosions.push({x,y,t:0,maxT:18,type:'hit'});
+  } else if(type==='megaHit'){
+    state.explosions.push({x,y,t:0,maxT:30,type:'megaHit'});
+  } else if(type==='boom'){
+    state.explosions.push({x,y,t:0,maxT:45,type:'boom'});
+  } else if(type==='megaBoom'){
+    state.explosions.push({x,y,t:0,maxT:70,type:'megaBoom'});
+  } else if(type==='mega'){
+    state.explosions.push({x,y,t:0,maxT:25,type:'mega'});
+  }
+}
+
+function render(){
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  
+  // Фон
+  const grad = ctx.createLinearGradient(0,0,0,canvas.height);
+  grad.addColorStop(0,'#3a5520');
+  grad.addColorStop(1,'#5a7a3a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  
+  // Текстура земли
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  for(let i=0;i<canvas.width;i+=60){
+    for(let j=0;j<canvas.height;j+=60){
+      ctx.fillRect(i,j,3,3);
+    }
+  }
+  
+  // Декор
+  ctx.fillStyle = 'rgba(30,80,30,0.6)';
+  for(let i=0;i<20;i++){
+    const x = (i*137)%canvas.width;
+    const y = (i*251)%canvas.height;
+    ctx.beginPath();
+    ctx.arc(x,y,18,0,Math.PI*2);
+    ctx.fill();
+  }
+  
+  // Пули
+  state.bullets.forEach(b=>{
+    ctx.save();
+    ctx.translate(b.x,b.y);
+    ctx.rotate(Math.atan2(b.vy,b.vx));
+    
+    if(b.isMega){
+      // Мега-снаряд
+      const megaGrad = ctx.createRadialGradient(0,0,0,0,0,b.size*2);
+      megaGrad.addColorStop(0,'#ff00ff');
+      megaGrad.addColorStop(0.5,'#9900ff');
+      megaGrad.addColorStop(1,'#440088');
+      ctx.fillStyle = megaGrad;
+      ctx.beginPath();
+      ctx.arc(0,0,b.size*2,0,Math.PI*2);
+      ctx.fill();
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = '#9900ff';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    } else {
+      // Обычный снаряд
+      ctx.fillStyle = b.friendly ? '#ffcc00' : '#ff4444';
+      ctx.fillRect(-15,-2,15,4);
+      ctx.fillStyle = b.friendly ? '#ffff88' : '#ff8888';
+      ctx.beginPath();
+      ctx.arc(0,0,b.size,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+  
+  // Враги
+  state.enemies.forEach(en=>{
+    drawTank(ctx, en.x, en.y, en.type, en.angle, 1, true, en.trackOffset);
+    // HP бар
+    const bw = en.type.size*1.3;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(en.x-bw/2, en.y-en.type.size*0.9-10, bw, 8);
+    ctx.fillStyle = en.isMegaBoss?'#ff00ff':en.isBoss?'#ff0000':'#ff4444';
+    ctx.fillRect(en.x-bw/2+1, en.y-en.type.size*0.9-9, (bw-2)*en.hp/en.maxHp, 6);
+    if(en.isBoss){
+      ctx.fillStyle = en.isMegaBoss?'#ff00ff':'#ffcc00';
+      ctx.font = 'bold 18px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(en.isMegaBoss?'💀 МЕГА-БОСС 💀':'☠ БОСС ☠', en.x, en.y-en.type.size*0.9-18);
+    }
+  });
+  
+  // Игрок
+  if(state.player.alive){
+    drawTank(ctx, state.player.x, state.player.y, state.player.tank, state.player.angle, 1, false, state.player.trackOffset);
+  }
+  
+  // Взрывы
+  state.explosions.forEach(e=>{
+    const p = e.t/e.maxT;
+    if(e.type==='hit'){
+      ctx.fillStyle = `rgba(255,200,0,${1-p})`;
+      ctx.beginPath();
+      ctx.arc(e.x,e.y, 10+p*18, 0, Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,255,255,${1-p})`;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if(e.type==='megaHit'){
+      ctx.fillStyle = `rgba(153,0,255,${1-p})`;
+      ctx.beginPath();
+      ctx.arc(e.x,e.y, 15+p*30, 0, Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,0,255,${1-p})`;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.shadowBlur = 20;
+      ctx.shadowColor = '#9900ff';
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    } else if(e.type==='boom'){
+      for(let i=0;i<10;i++){
+        const a = i*Math.PI/5;
+        const r = p*70;
+        ctx.fillStyle = `rgba(255,${150-i*15},0,${1-p})`;
+        ctx.beginPath();
+        ctx.arc(e.x+Math.cos(a)*r, e.y+Math.sin(a)*r, 18*(1-p), 0, Math.PI*2);
+        ctx.fill();
+      }
+      ctx.fillStyle = `rgba(255,255,200,${1-p})`;
+      ctx.beginPath();
+      ctx.arc(e.x,e.y, 35*(1-p), 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(80,80,80,${0.6*(1-p)})`;
+      ctx.beginPath();
+      ctx.arc(e.x,e.y-p*25, 30*(1-p*0.5), 0, Math.PI*2);
+      ctx.fill();
+    } else if(e.type==='megaBoom'){
+      for(let i=0;i<15;i++){
+        const a = i*Math.PI/7.5;
+        const r = p*100;
+        ctx.fillStyle = `rgba(${150+i*10},0,255,${1-p})`;
+        ctx.beginPath();
+        ctx.arc(e.x+Math.cos(a)*r, e.y+Math.sin(a)*r, 25*(1-p), 0, Math.PI*2);
+        ctx.fill();
+      }
+      ctx.fillStyle = `rgba(255,0,255,${1-p})`;
+      ctx.beginPath();
+      ctx.arc(e.x,e.y, 50*(1-p), 0, Math.PI*2);
+      ctx.fill();
+      ctx.shadowBlur = 30;
+      ctx.shadowColor = '#9900ff';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    } else if(e.type==='mega'){
+      ctx.strokeStyle = `rgba(153,0,255,${1-p})`;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(e.x,e.y, p*80, 0, Math.PI*2);
+      ctx.stroke();
+      ctx.shadowBlur = 25;
+      ctx.shadowColor = '#9900ff';
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+  });
+  
+  // Прицел
+  if(state.player.alive){
+    ctx.strokeStyle = 'rgba(255,50,50,0.6)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6,6]);
+    ctx.beginPath();
+    ctx.moveTo(state.player.x, state.player.y);
+    const len = state.player.tank.barrel+25;
+    ctx.lineTo(state.player.x+Math.cos(state.player.angle)*len, state.player.y+Math.sin(state.player.angle)*len);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function winLevel(){
+  state.running = false;
+  showMsg('🏆 ПОБЕДА! 🏆');
+  if(state.currentLevel >= state.unlockedLevel){
+    state.unlockedLevel = state.currentLevel + 1;
+  }
+  setTimeout(()=>{
+    hideMsg();
+    goToLevels();
+  }, 2000);
+}
+
+function loseLevel(){
+  state.running = false;
+  showMsg('💀 ПОРАЖЕНИЕ 💀');
+  setTimeout(()=>{
+    hideMsg();
+    goToLevels();
+  }, 2500);
+}
+
+function showMsg(t){
+  const m = document.getElementById('msg');
+  m.textContent = t;
+  m.classList.add('show');
+}
+function hideMsg(){
+  document.getElementById('msg').classList.remove('show');
+}
+
+window.addEventListener('resize', ()=>{
+  if(state.running){
+    const c = document.getElementById('canvas');
+    c.width = window.innerWidth;
+    c.height = window.innerHeight;
+  }
+});
+
+showScreen('screen-name');
+</script>
+</body>
+</html>
